@@ -1,4 +1,3 @@
-/** An error that maps directly to an HTTP response. */
 export class HttpError extends Error {
   constructor(status, code, message, details) {
     super(message);

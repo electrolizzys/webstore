@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { HttpError } from './errors.js';
+import { ORDER_STATUSES } from './services/orderStatus.js';
 
 export const MAX_QUANTITY_PER_ITEM = 100;
 
@@ -22,6 +23,10 @@ export const createOrderSchema = cartItemsSchema.extend({
     name: z.string().trim().min(1, 'Name is required').max(100),
     email: z.string().trim().toLowerCase().max(254).pipe(z.email('Email is invalid')),
   }),
+});
+
+export const updateStatusSchema = z.object({
+  status: z.enum(ORDER_STATUSES),
 });
 
 /** Validates input; on failure throws a 400 with a list of what is wrong. */

@@ -18,10 +18,8 @@ export function createApp() {
   app.use('/api/cart', cartRouter);
   app.use('/api/orders', ordersRouter);
 
-  // Unknown routes
   app.use((req, res, next) => next(notFound(`Route ${req.method} ${req.path} not found`)));
 
-  // Central error handler: every error leaves the API in the same JSON shape.
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (err instanceof HttpError) {

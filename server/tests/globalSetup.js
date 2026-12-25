@@ -1,7 +1,6 @@
 import knex from 'knex';
 import knexConfig from '../knexfile.js';
 
-/** Before all tests: rebuild the test database schema from the migrations. */
 export async function setup() {
   const db = knex(knexConfig.test);
   try {

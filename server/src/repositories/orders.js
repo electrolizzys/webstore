@@ -45,16 +45,42 @@ export async function insertOrderItems(orderId, items, conn = db) {
   );
 }
 
-/** Loads an order together with its items (and product names). */
+function findItemsForOrders(orderIds, conn) {
+  return conn('order_items')
+    .join('products', 'products.id', 'order_items.product_id')
+    .whereIn('order_items.order_id', orderIds)
+    .select('order_items.*', 'products.name')
+    .orderBy('order_items.id');
+}
+
 export async function findOrderById(id, conn = db) {
   const order = await conn('orders').where({ id }).first();
   if (!order) return null;
 
-  const items = await conn('order_items')
-    .join('products', 'products.id', 'order_items.product_id')
-    .where('order_items.order_id', id)
-    .select('order_items.*', 'products.name')
-    .orderBy('order_items.id');
-
+  const items = await findItemsForOrders([id], conn);
   return toOrderDto(order, items);
+}
+
+export async function listOrders({ limit = 50 } = {}, conn = db) {
+  const orders = await conn('orders').orderBy('id', 'desc').limit(limit);
+  if (orders.length === 0) return [];
+
+  const items = await findItemsForOrders(
+    orders.map((order) => order.id),
+    conn,
+  );
+  return orders.map((order) =>
+    toOrderDto(
+      order,
+      items.filter((item) => item.order_id === order.id),
+    ),
+  );
+}
+
+export function lockOrder(id, trx) {
+  return trx('orders').where({ id }).forUpdate().first();
+}
+
+export async function setOrderStatus(id, status, conn = db) {
+  await conn('orders').where({ id }).update({ status, updated_at: conn.fn.now() });
 }

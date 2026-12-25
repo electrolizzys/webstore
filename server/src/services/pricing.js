@@ -23,10 +23,7 @@ export function calculateShipping(subtotalCents) {
   return subtotalCents >= FREE_SHIPPING_THRESHOLD_CENTS ? 0 : SHIPPING_CENTS;
 }
 
-/**
- * @param {Array<{ unitPriceCents: number, quantity: number }>} lines
- *   unitPriceCents must come from the database, never from the client.
- */
+
 export function calculateTotals(lines) {
   const items = lines.map((line) => ({
     ...line,

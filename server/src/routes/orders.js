@@ -1,10 +1,14 @@
 import { Router } from 'express';
 import { notFound } from '../errors.js';
-import { findOrderById } from '../repositories/orders.js';
-import { createOrder } from '../services/orders.js';
-import { createOrderSchema, idParamSchema, parse } from '../validation.js';
+import { findOrderById, listOrders } from '../repositories/orders.js';
+import { createOrder, updateOrderStatus } from '../services/orders.js';
+import { createOrderSchema, idParamSchema, parse, updateStatusSchema } from '../validation.js';
 
 export const ordersRouter = Router();
+
+ordersRouter.get('/', async (req, res) => {
+  res.json({ orders: await listOrders() });
+});
 
 ordersRouter.post('/', async (req, res) => {
   const input = parse(createOrderSchema, req.body);
@@ -17,4 +21,10 @@ ordersRouter.get('/:id', async (req, res) => {
   const order = await findOrderById(id);
   if (!order) throw notFound(`Order ${id} not found`);
   res.json({ order });
+});
+
+ordersRouter.patch('/:id/status', async (req, res) => {
+  const id = parse(idParamSchema, req.params.id);
+  const { status } = parse(updateStatusSchema, req.body);
+  res.json({ order: await updateOrderStatus(id, status) });
 });

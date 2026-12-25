@@ -1,6 +1,5 @@
 import { db } from '../db.js';
 
-/** Database row (snake_case) -> API shape (camelCase). */
 export function toProductDto(row) {
   return {
     id: row.id,
@@ -22,10 +21,7 @@ export async function findProductById(id, conn = db) {
   return row ? toProductDto(row) : null;
 }
 
-/**
- * Loads several products at once. `conn` can be a transaction, so checkout
- * can read and update products inside the same transaction.
- */
+
 export async function findProductsByIds(ids, conn = db) {
   const rows = await conn('products').whereIn('id', ids).orderBy('id');
   return rows.map(toProductDto);

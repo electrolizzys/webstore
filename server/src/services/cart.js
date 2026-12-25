@@ -3,10 +3,7 @@ import { HttpError } from '../errors.js';
 import { findProductsByIds } from '../repositories/products.js';
 import { calculateTotals, mergeCartItems } from './pricing.js';
 
-/**
- * Prices a cart using current database prices and reports stock problems.
- * The client only says WHAT it wants and HOW MANY; the server decides the price.
- */
+
 export async function buildQuote(cartItems, conn = db) {
   const items = mergeCartItems(cartItems);
   const products = await findProductsByIds(

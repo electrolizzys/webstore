@@ -1,7 +1,14 @@
 import { db } from '../db.js';
-import { HttpError } from '../errors.js';
+import { HttpError, notFound } from '../errors.js';
 import { findProductsByIds } from '../repositories/products.js';
-import { findOrderById, insertOrder, insertOrderItems } from '../repositories/orders.js';
+import {
+  findOrderById,
+  insertOrder,
+  insertOrderItems,
+  lockOrder,
+  setOrderStatus,
+} from '../repositories/orders.js';
+import { allowedTransitions, canTransition } from './orderStatus.js';
 import { calculateTotals, mergeCartItems } from './pricing.js';
 
 /**
@@ -73,6 +80,47 @@ export async function createOrder({ items, customer }) {
     );
     await insertOrderItems(id, totals.items, trx);
     return id;
+  });
+
+  return findOrderById(orderId);
+}
+
+/** Puts the units of a cancelled order back into stock. */
+async function restoreStock(trx, orderId) {
+  // Same lock order as checkout (by product id), so the two can't deadlock.
+  const items = await trx('order_items').where({ order_id: orderId }).orderBy('product_id');
+  for (const item of items) {
+    await trx('products')
+      .where('id', item.product_id)
+      .update({ stock: trx.raw('stock + ?', [item.quantity]), updated_at: trx.fn.now() });
+  }
+}
+
+/**
+ * Moves an order to a new status, if the lifecycle allows it.
+ *
+ * The order row is locked first (SELECT ... FOR UPDATE), so two simultaneous
+ * requests are handled one after the other: e.g. a double "cancel" can't
+ * restore the stock twice, because the second request sees 'cancelled'.
+ */
+export async function updateOrderStatus(orderId, status) {
+  await db.transaction(async (trx) => {
+    const order = await lockOrder(orderId, trx);
+    if (!order) throw notFound(`Order ${orderId} not found`);
+
+    if (!canTransition(order.status, status)) {
+      throw new HttpError(
+        409,
+        'INVALID_STATUS_TRANSITION',
+        `Cannot change order status from '${order.status}' to '${status}'`,
+        { from: order.status, to: status, allowed: allowedTransitions(order.status) },
+      );
+    }
+
+    if (status === 'cancelled') {
+      await restoreStock(trx, orderId);
+    }
+    await setOrderStatus(orderId, status, trx);
   });
 
   return findOrderById(orderId);
