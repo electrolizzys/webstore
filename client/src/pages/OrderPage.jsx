@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../api.js';
 import { OrderDetails } from '../components/OrderDetails.jsx';
+import { formatDate } from '../dates.js';
 
 export function OrderPage() {
   const { id } = useParams();
@@ -31,6 +32,7 @@ export function OrderPage() {
       <p>
         Thank you, {order.customerName}! Status: <strong>{order.status}</strong>
       </p>
+      <p className="muted">Placed on {formatDate(order.createdAt)}</p>
       {error && <p className="error">{error}</p>}
       <OrderDetails order={order} />
       {canCancel && <button onClick={cancelOrder}>Cancel order</button>}

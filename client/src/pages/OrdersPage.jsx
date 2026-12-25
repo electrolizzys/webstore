@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.js';
+import { formatDate } from '../dates.js';
 import { formatPrice } from '../money.js';
 
 // Mirrors the server's rules, only to decide which buttons to show.
@@ -47,6 +48,7 @@ export function OrdersPage() {
           <thead>
             <tr>
               <th>Order</th>
+              <th>Date</th>
               <th>Customer</th>
               <th>Items</th>
               <th>Total</th>
@@ -60,6 +62,7 @@ export function OrdersPage() {
                 <td>
                   <Link to={`/orders/${order.id}`}>#{order.id}</Link>
                 </td>
+                <td>{formatDate(order.createdAt)}</td>
                 <td>{order.customerName}</td>
                 <td>{order.items.reduce((sum, item) => sum + item.quantity, 0)}</td>
                 <td>{formatPrice(order.totalCents)}</td>
