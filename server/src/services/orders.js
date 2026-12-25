@@ -1,5 +1,6 @@
 import { db } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
+import { logger } from '../logger.js';
 import { findProductsByIds } from '../repositories/products.js';
 import {
   findOrderById,
@@ -44,7 +45,7 @@ async function reserveStock(trx, productId, quantity) {
  * Places an order. Everything runs in one transaction: if any step fails
  * (e.g. one product is out of stock), all changes are rolled back.
  */
-export async function createOrder({ items, customer }) {
+export async function createOrder({ items, customer }, log = logger) {
   const orderId = await db.transaction(async (trx) => {
     // Always lock products in the same (id) order, so two checkouts that share
     // products can't each hold one lock and wait for the other (deadlock).
@@ -80,9 +81,19 @@ export async function createOrder({ items, customer }) {
     );
     await insertOrderItems(id, totals.items, trx);
     return id;
+  }).catch((err) => {
+    if (err.code === 'INSUFFICIENT_STOCK') {
+      log.warn(err.details, 'order rejected: insufficient stock');
+    }
+    throw err;
   });
 
-  return findOrderById(orderId);
+  const order = await findOrderById(orderId);
+  log.info(
+    { orderId, itemCount: order.items.length, totalCents: order.totalCents },
+    'order created',
+  );
+  return order;
 }
 
 /** Puts the units of a cancelled order back into stock. */
@@ -103,8 +114,8 @@ async function restoreStock(trx, orderId) {
  * requests are handled one after the other: e.g. a double "cancel" can't
  * restore the stock twice, because the second request sees 'cancelled'.
  */
-export async function updateOrderStatus(orderId, status) {
-  await db.transaction(async (trx) => {
+export async function updateOrderStatus(orderId, status, log = logger) {
+  const previousStatus = await db.transaction(async (trx) => {
     const order = await lockOrder(orderId, trx);
     if (!order) throw notFound(`Order ${orderId} not found`);
 
@@ -121,7 +132,9 @@ export async function updateOrderStatus(orderId, status) {
       await restoreStock(trx, orderId);
     }
     await setOrderStatus(orderId, status, trx);
+    return order.status;
   });
 
+  log.info({ orderId, from: previousStatus, to: status }, 'order status changed');
   return findOrderById(orderId);
 }

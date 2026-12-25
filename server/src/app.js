@@ -1,12 +1,14 @@
 import express from 'express';
 import { db } from './db.js';
 import { HttpError, notFound } from './errors.js';
+import { requestLogger } from './requestLogger.js';
 import { cartRouter } from './routes/cart.js';
 import { ordersRouter } from './routes/orders.js';
 import { productsRouter } from './routes/products.js';
 
 export function createApp() {
   const app = express();
+  app.use(requestLogger);
   app.use(express.json());
 
   app.get('/api/health', async (req, res) => {
@@ -22,21 +24,23 @@ export function createApp() {
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
+    const requestId = req.id;
+
     if (err instanceof HttpError) {
       return res.status(err.status).json({
-        error: { code: err.code, message: err.message, details: err.details },
+        error: { code: err.code, message: err.message, details: err.details, requestId },
       });
     }
     if (err.type === 'entity.parse.failed') {
-      return res
-        .status(400)
-        .json({ error: { code: 'INVALID_JSON', message: 'Request body is not valid JSON' } });
+      return res.status(400).json({
+        error: { code: 'INVALID_JSON', message: 'Request body is not valid JSON', requestId },
+      });
     }
 
-    console.error(err);
-    res
-      .status(500)
-      .json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' } });
+    req.log.error({ err }, 'unhandled error');
+    res.status(500).json({
+      error: { code: 'INTERNAL_ERROR', message: 'Something went wrong', requestId },
+    });
   });
 
   return app;

@@ -12,7 +12,7 @@ ordersRouter.get('/', async (req, res) => {
 
 ordersRouter.post('/', async (req, res) => {
   const input = parse(createOrderSchema, req.body);
-  const order = await createOrder(input);
+  const order = await createOrder(input, req.log);
   res.status(201).json({ order });
 });
 
@@ -26,5 +26,5 @@ ordersRouter.get('/:id', async (req, res) => {
 ordersRouter.patch('/:id/status', async (req, res) => {
   const id = parse(idParamSchema, req.params.id);
   const { status } = parse(updateStatusSchema, req.body);
-  res.json({ order: await updateOrderStatus(id, status) });
+  res.json({ order: await updateOrderStatus(id, status, req.log) });
 });
