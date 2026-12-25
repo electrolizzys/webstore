@@ -17,6 +17,13 @@ export const cartItemsSchema = z.object({
     .max(50, 'Cart cannot contain more than 50 different items'),
 });
 
+export const createOrderSchema = cartItemsSchema.extend({
+  customer: z.object({
+    name: z.string().trim().min(1, 'Name is required').max(100),
+    email: z.string().trim().toLowerCase().max(254).pipe(z.email('Email is invalid')),
+  }),
+});
+
 /** Validates input; on failure throws a 400 with a list of what is wrong. */
 export function parse(schema, input) {
   const result = schema.safeParse(input);
