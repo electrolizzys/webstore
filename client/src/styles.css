@@ -61,3 +61,11 @@ label {
   display: grid;
   gap: 0.25rem;
 }
+
+.product-image {
+  display: block;
+  width: 80px;
+  height: 80px;
+  object-fit: cover;
+  margin-bottom: 0.25rem;
+}

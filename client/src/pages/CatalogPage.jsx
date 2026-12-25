@@ -37,6 +37,9 @@ export function CatalogPage() {
             return (
               <tr key={product.id}>
                 <td>
+                  {product.imageUrl && (
+                  <img src={product.imageUrl} alt={product.name} className="product-image" />
+                  )}
                   <strong>{product.name}</strong>
                   <div className="muted">{product.description}</div>
                 </td>
