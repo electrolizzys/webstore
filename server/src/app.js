@@ -1,6 +1,8 @@
 import express from 'express';
 import { db } from './db.js';
 import { HttpError, notFound } from './errors.js';
+import { cartRouter } from './routes/cart.js';
+import { productsRouter } from './routes/products.js';
 
 export function createApp() {
   const app = express();
@@ -10,6 +12,9 @@ export function createApp() {
     await db.raw('select 1');
     res.json({ status: 'ok' });
   });
+
+  app.use('/api/products', productsRouter);
+  app.use('/api/cart', cartRouter);
 
   // Unknown routes
   app.use((req, res, next) => next(notFound(`Route ${req.method} ${req.path} not found`)));
