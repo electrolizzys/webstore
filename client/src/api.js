@@ -7,10 +7,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, headers = {} } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body ? { 'Content-Type': 'application/json', ...headers } : headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);
@@ -29,10 +29,11 @@ export const api = {
       (data) => data.quote,
     ),
 
-  createOrder: (items, customer) =>
+  createOrder: (items, customer, idempotencyKey) =>
     request('/orders', {
       method: 'POST',
       body: { items: toCartLines(items), customer },
+      headers: { 'Idempotency-Key': idempotencyKey },
     }).then((data) => data.order),
 
   getOrder: (id) => request(`/orders/${id}`).then((data) => data.order),

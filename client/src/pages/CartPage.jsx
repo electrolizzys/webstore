@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api.js';
 import { useCart } from '../cart/CartContext.jsx';
@@ -21,6 +21,11 @@ export function CartPage() {
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const idempotencyKey = useRef(null);
+
+  useEffect(() => {
+    idempotencyKey.current = null;
+  }, [items, customer]);
 
   useEffect(() => {
     if (items.length === 0) return;
@@ -46,8 +51,9 @@ export function CartPage() {
     event.preventDefault();
     setSubmitting(true);
     setOrderError(null);
+    idempotencyKey.current ??= crypto.randomUUID();
     try {
-      const order = await api.createOrder(items, customer);
+      const order = await api.createOrder(items, customer, idempotencyKey.current);
       clear();
       navigate(`/orders/${order.id}`);
     } catch (err) {

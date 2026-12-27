@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { notFound } from '../errors.js';
 import { findOrderById, listOrders } from '../repositories/orders.js';
 import { createOrder, updateOrderStatus } from '../services/orders.js';
-import { createOrderSchema, idParamSchema, parse, updateStatusSchema } from '../validation.js';
+import {
+  createOrderSchema,
+  idempotencyKeySchema,
+  idParamSchema,
+  parse,
+  updateStatusSchema,
+} from '../validation.js';
 
 export const ordersRouter = Router();
 
@@ -12,8 +18,9 @@ ordersRouter.get('/', async (req, res) => {
 
 ordersRouter.post('/', async (req, res) => {
   const input = parse(createOrderSchema, req.body);
-  const order = await createOrder(input, req.log);
-  res.status(201).json({ order });
+  const idempotencyKey = parse(idempotencyKeySchema, req.get('Idempotency-Key'));
+  const { order, replayed } = await createOrder(input, { idempotencyKey, log: req.log });
+  res.status(replayed ? 200 : 201).json({ order });
 });
 
 ordersRouter.get('/:id', async (req, res) => {

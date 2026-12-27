@@ -86,8 +86,44 @@ describe('CartPage', () => {
     expect(api.createOrder).toHaveBeenCalledWith(
       [{ productId: 1, name: 'Mouse', quantity: 2 }],
       { name: 'Jane', email: 'jane@example.com' },
+      expect.stringMatching(/^[0-9a-f-]{36}$/),
     );
     expect(await screen.findByText('Order page')).toBeInTheDocument();
+  });
+
+  it('retries a failed order with the same idempotency key', async () => {
+    api.quote.mockResolvedValue(quoteFor());
+    api.createOrder
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ id: 42 });
+    renderCart([{ productId: 1, name: 'Mouse', quantity: 2 }]);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Name'), 'Jane');
+    await user.type(screen.getByLabelText('Email'), 'jane@example.com');
+    await user.click(screen.getByRole('button', { name: 'Place order' }));
+    await screen.findByText('Failed to fetch');
+    await user.click(screen.getByRole('button', { name: 'Place order' }));
+
+    const [firstKey, secondKey] = api.createOrder.mock.calls.map((call) => call[2]);
+    expect(secondKey).toBe(firstKey);
+  });
+
+  it('uses a new idempotency key when the order details change', async () => {
+    api.quote.mockResolvedValue(quoteFor());
+    api.createOrder.mockRejectedValue(new TypeError('Failed to fetch'));
+    renderCart([{ productId: 1, name: 'Mouse', quantity: 2 }]);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Name'), 'Jane');
+    await user.type(screen.getByLabelText('Email'), 'jane@example.com');
+    await user.click(screen.getByRole('button', { name: 'Place order' }));
+    await screen.findByText('Failed to fetch');
+    await user.type(screen.getByLabelText('Name'), ' Doe');
+    await user.click(screen.getByRole('button', { name: 'Place order' }));
+
+    const [firstKey, secondKey] = api.createOrder.mock.calls.map((call) => call[2]);
+    expect(secondKey).not.toBe(firstKey);
   });
 
   it('shows a clear message when stock ran out during checkout', async () => {

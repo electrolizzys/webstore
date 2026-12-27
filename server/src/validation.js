@@ -25,6 +25,11 @@ export const createOrderSchema = cartItemsSchema.extend({
   }),
 });
 
+export const idempotencyKeySchema = z
+  .string()
+  .regex(/^[\w-]{8,100}$/, 'Idempotency-Key must be 8-100 letters, digits, "-" or "_"')
+  .optional();
+
 export const updateStatusSchema = z.object({
   status: z.enum(ORDER_STATUSES),
 });

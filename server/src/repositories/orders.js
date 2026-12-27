@@ -28,9 +28,15 @@ export async function insertOrder(order, conn = db) {
       subtotal_cents: order.subtotalCents,
       shipping_cents: order.shippingCents,
       total_cents: order.totalCents,
+      idempotency_key: order.idempotencyKey ?? null,
+      request_hash: order.requestHash ?? null,
     })
     .returning('id');
   return row.id;
+}
+
+export function findOrderByIdempotencyKey(key, conn = db) {
+  return conn('orders').where({ idempotency_key: key }).first('id', 'request_hash');
 }
 
 export async function insertOrderItems(orderId, items, conn = db) {

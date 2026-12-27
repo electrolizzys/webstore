@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { db } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
 import { logger } from '../logger.js';
 import { findProductsByIds } from '../repositories/products.js';
 import {
   findOrderById,
+  findOrderByIdempotencyKey,
   insertOrder,
   insertOrderItems,
   lockOrder,
@@ -27,7 +29,6 @@ async function reserveStock(trx, productId, quantity) {
 
   if (updatedRows === 1) return;
 
-  // Nothing updated: either the product doesn't exist, or there isn't enough stock.
   const product = await trx('products').where('id', productId).first('stock');
   if (!product) {
     throw new HttpError(404, 'PRODUCT_NOT_FOUND', `Product ${productId} not found`, {
@@ -41,12 +42,69 @@ async function reserveStock(trx, productId, quantity) {
   });
 }
 
+function hashOrderRequest(items, customer) {
+  const cart = mergeCartItems(items).sort((a, b) => a.productId - b.productId);
+  return createHash('sha256').update(JSON.stringify({ cart, customer })).digest('hex');
+}
+
+
+async function findReplay(idempotencyKey, requestHash, log) {
+  const existing = await findOrderByIdempotencyKey(idempotencyKey);
+  if (!existing) return null;
+
+  if (existing.request_hash !== requestHash) {
+    throw new HttpError(
+      422,
+      'IDEMPOTENCY_KEY_REUSED',
+      'This Idempotency-Key was already used for a different order',
+    );
+  }
+  log.info({ orderId: existing.id }, 'order request replayed');
+  return { order: await findOrderById(existing.id), replayed: true };
+}
+
 /**
  * Places an order. Everything runs in one transaction: if any step fails
  * (e.g. one product is out of stock), all changes are rolled back.
+ *
+ * With an idempotencyKey, repeating the same request returns the first order
+ * instead of creating a new one.
  */
-export async function createOrder({ items, customer }, log = logger) {
-  const orderId = await db.transaction(async (trx) => {
+export async function createOrder({ items, customer }, { idempotencyKey, log = logger } = {}) {
+  const requestHash = idempotencyKey ? hashOrderRequest(items, customer) : null;
+
+  if (idempotencyKey) {
+    const replay = await findReplay(idempotencyKey, requestHash, log);
+    if (replay) return replay;
+  }
+
+  let orderId;
+  try {
+    orderId = await placeOrder({ items, customer, idempotencyKey, requestHash });
+  } catch (err) {
+    // A duplicate request racing this one may have committed first: our insert then
+    // hits the unique key (or our stock check fails because it took the stock).
+    // Either way the transaction rolled back, so return the order it created.
+    if (idempotencyKey) {
+      const replay = await findReplay(idempotencyKey, requestHash, log);
+      if (replay) return replay;
+    }
+    if (err.code === 'INSUFFICIENT_STOCK') {
+      log.warn(err.details, 'order rejected: insufficient stock');
+    }
+    throw err;
+  }
+
+  const order = await findOrderById(orderId);
+  log.info(
+    { orderId, itemCount: order.items.length, totalCents: order.totalCents },
+    'order created',
+  );
+  return { order, replayed: false };
+}
+
+function placeOrder({ items, customer, idempotencyKey, requestHash }) {
+  return db.transaction(async (trx) => {
     // Always lock products in the same (id) order, so two checkouts that share
     // products can't each hold one lock and wait for the other (deadlock).
     const cart = mergeCartItems(items).sort((a, b) => a.productId - b.productId);
@@ -76,24 +134,14 @@ export async function createOrder({ items, customer }, log = logger) {
         subtotalCents: totals.subtotalCents,
         shippingCents: totals.shippingCents,
         totalCents: totals.totalCents,
+        idempotencyKey,
+        requestHash,
       },
       trx,
     );
     await insertOrderItems(id, totals.items, trx);
     return id;
-  }).catch((err) => {
-    if (err.code === 'INSUFFICIENT_STOCK') {
-      log.warn(err.details, 'order rejected: insufficient stock');
-    }
-    throw err;
   });
-
-  const order = await findOrderById(orderId);
-  log.info(
-    { orderId, itemCount: order.items.length, totalCents: order.totalCents },
-    'order created',
-  );
-  return order;
 }
 
 /** Puts the units of a cancelled order back into stock. */
