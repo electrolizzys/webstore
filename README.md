@@ -116,7 +116,8 @@ cd client && npm test
   - If one item is out of stock, the whole order is rolled back
   - 5 simultaneous cancellations restore the stock only once
   - All 16 status transitions are checked
-- **Client** tests cover the cart logic and the cart/checkout page (with the API mocked).
+  - 5 simultaneous checkouts with the same `Idempotency-Key` create exactly one order; reusing a key for a different cart returns `422`
+- **Client** tests cover the cart logic and the cart/checkout page (with the API mocked), including reusing the idempotency key on retry and using a new one after the cart changes.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint and tests for both apps on every push, with a PostgreSQL service container, then builds the Docker images.
 
