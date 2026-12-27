@@ -12,6 +12,11 @@ function orderErrorMessage(err, items) {
   return err.message;
 }
 
+function newIdempotencyKey() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export function CartPage() {
   const { items, setQuantity, remove, clear } = useCart();
   const navigate = useNavigate();
@@ -51,8 +56,8 @@ export function CartPage() {
     event.preventDefault();
     setSubmitting(true);
     setOrderError(null);
-    idempotencyKey.current ??= crypto.randomUUID();
     try {
+      idempotencyKey.current ??= newIdempotencyKey();
       const order = await api.createOrder(items, customer, idempotencyKey.current);
       clear();
       navigate(`/orders/${order.id}`);

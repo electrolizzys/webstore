@@ -36,6 +36,11 @@ export function createApp() {
         error: { code: 'INVALID_JSON', message: 'Request body is not valid JSON', requestId },
       });
     }
+    if (err.expose && err.status >= 400 && err.status < 500) {
+      return res.status(err.status).json({
+        error: { code: 'BAD_REQUEST', message: err.message, requestId },
+      });
+    }
 
     req.log.error({ err }, 'unhandled error');
     res.status(500).json({

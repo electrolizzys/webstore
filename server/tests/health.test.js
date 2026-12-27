@@ -24,3 +24,26 @@ describe('unknown routes', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 });
+
+describe('malformed requests', () => {
+  it('return 413 for a body that is too large', async () => {
+    const res = await request(app)
+      .post('/api/cart/quote')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ items: [], padding: 'x'.repeat(200_000) }));
+
+    expect(res.status).toBe(413);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+  });
+
+  it('return 415 for an unsupported body encoding', async () => {
+    const res = await request(app)
+      .post('/api/cart/quote')
+      .set('Content-Type', 'application/json')
+      .set('Content-Encoding', 'unknown')
+      .send('{}');
+
+    expect(res.status).toBe(415);
+    expect(res.body.error.code).toBe('BAD_REQUEST');
+  });
+});
